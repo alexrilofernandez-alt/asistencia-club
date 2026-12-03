@@ -20,7 +20,6 @@ const estado = {
   dia: hoyISO(),       // día de "Pasar lista"
   marcas: new Map(),   // id_jugador → { asiste, motivo }
   guardadas: false,
-  pestana: 'lista',
 };
 
 // ---------------------------------------------------------------------
@@ -76,21 +75,7 @@ function mostrar(vista) {
   for (const v of ['login', 'perfil', 'app']) $('vista-' + v).hidden = v !== vista;
 }
 
-// Porcentaje de asistencia de un grupo de marcas
-function porcentaje(marcas) {
-  if (!marcas.length) return null;
-  return Math.round((marcas.filter((m) => m.asiste).length / marcas.length) * 100);
-}
-
-function barraPct(pct) {
-  const caja = crear('div', 'barra');
-  const fondo = crear('span', 'barra-fondo');
-  const relleno = crear('span', 'barra-relleno' + (pct == null ? '' : pct < 70 ? ' bajo' : pct < 85 ? ' medio' : ''));
-  relleno.style.width = (pct ?? 0) + '%';
-  fondo.appendChild(relleno);
-  caja.append(fondo, crear('span', 'pct', pct == null ? '–' : pct + ' %'));
-  return caja;
-}
+const esDirector = () => estado.usuario?.rol === 'director';
 
 // ---------------------------------------------------------------------
 // ENTRAR Y SALIR
@@ -135,41 +120,49 @@ async function alEntrar() {
   $('nombre-club').textContent = u.club?.nombre ?? '';
   $('rol').textContent = u.rol === 'director' ? 'Director deportivo' : 'Cuerpo técnico';
   mostrar('app');
-  $('zona-tecnico').hidden = u.rol === 'director';
-  $('zona-director').hidden = u.rol !== 'director';
-  if (u.rol === 'director') await cargarDirector();
-  else await cargarEquiposTecnico();
+  await cargarEquipos();
 }
 
 // ---------------------------------------------------------------------
-// TÉCNICO · EQUIPOS
+// EQUIPOS
+// Técnico: los suyos. Director: todos los del club (solo mirar).
+// Las reglas de seguridad de la base de datos deciden qué equipos llegan.
 // ---------------------------------------------------------------------
-async function cargarEquiposTecnico(elegir = null) {
-  // Las reglas de seguridad solo devuelven los equipos que lleva
-  const { data, error } = await db.from('equipo').select('id_equipo, nombre, categoria, temporada').order('nombre');
+async function cargarEquipos(elegir = null) {
+  const { data, error } = await db.from('equipo').select('id_equipo, nombre, categoria').order('nombre');
   if (error) return aviso(explicarError(error), 'error');
   estado.equipos = data;
 
   const guardado = Number(localStorageSeguro('equipo'));
   const id = elegir ?? (data.some((e) => e.id_equipo === guardado) ? guardado : data[0]?.id_equipo);
-  pintarListaEquipos();
+
   $('sin-equipos').hidden = data.length > 0;
-  $('con-equipo').hidden = data.length === 0;
-  $('titulo').textContent = data.length ? '' : 'Hola, ' + estado.usuario.nombre.split(' ')[0];
-  if (id) await elegirEquipo(id);
+  $('panel-lista').hidden = data.length === 0;
+  $('gestion').hidden = data.length === 0 || esDirector();
+  if (!data.length) {
+    estado.equipo = null;
+    $('titulo').textContent = 'Hola, ' + estado.usuario.nombre.split(' ')[0];
+    $('sin-equipos-titulo').textContent = esDirector() ? 'Aún no hay equipos' : 'Crea tu primer equipo';
+    $('sin-equipos-texto').textContent = esDirector()
+      ? 'Cuando el cuerpo técnico cree sus equipos y pase lista, aquí verás quién va y quién no.'
+      : 'Después añade a tus jugadores y ya puedes pasar lista.';
+    $('boton-primer-equipo').hidden = esDirector();
+    pintarListaEquipos();
+    return;
+  }
+  await elegirEquipo(id);
 }
 
 function pintarListaEquipos() {
   const nav = $('lista-equipos');
   nav.innerHTML = '';
-  if (estado.usuario.rol === 'director') return;
   for (const e of estado.equipos) {
     const b = crear('button', e.id_equipo === estado.equipo?.id_equipo ? 'activo' : '', e.nombre);
     b.type = 'button';
     b.addEventListener('click', () => elegirEquipo(e.id_equipo));
     nav.appendChild(b);
   }
-  if (estado.equipos.length) {
+  if (estado.equipos.length && !esDirector()) {
     const nuevo = crear('button', 'nuevo', '+ Equipo');
     nuevo.type = 'button';
     nuevo.addEventListener('click', abrirNuevoEquipo);
@@ -183,7 +176,8 @@ async function elegirEquipo(id) {
   $('titulo').textContent = estado.equipo.nombre;
   pintarListaEquipos();
   await cargarJugadores();
-  await mostrarPestana(estado.pestana);
+  pintarPlantilla();
+  await cargarDia();
 }
 
 function localStorageSeguro(clave, valor) {
@@ -207,35 +201,23 @@ $('form-equipo').addEventListener('submit', async (e) => {
   const { data: id, error } = await db.rpc('crear_equipo', { p_nombre: d.nombre, p_categoria: d.categoria ?? '', p_temporada: d.temporada ?? '' });
   if (error) return mensaje('mensaje-equipo', explicarError(error));
   $('dialogo-equipo').close();
-  estado.pestana = 'jugadores';
-  await cargarEquiposTecnico(id);
+  await cargarEquipos(id);
+  $('gestion').open = true;
+  $('form-jugador').elements.nombre_apellidos.focus();
   aviso('Equipo creado. Ahora añade a tus jugadores.');
 });
 
 $('borrar-equipo').addEventListener('click', async () => {
   const e = estado.equipo;
-  if (!confirm(`¿Borrar ${e.nombre}? Se borrarán sus jugadores y toda su asistencia. No se puede deshacer.`)) return;
+  if (!confirm(`¿Borrar ${e.nombre}? Se borrarán sus jugadores y todas sus listas. No se puede deshacer.`)) return;
   const { error } = await db.from('equipo').delete().eq('id_equipo', e.id_equipo);
   if (error) return aviso(explicarError(error), 'error');
-  estado.equipo = null;
-  estado.pestana = 'lista';
-  await cargarEquiposTecnico();
+  await cargarEquipos();
   aviso('Equipo borrado');
 });
 
-// Pestañas
-document.querySelectorAll('[data-pestana]').forEach((b) => b.addEventListener('click', () => mostrarPestana(b.dataset.pestana)));
-async function mostrarPestana(nombre) {
-  estado.pestana = nombre;
-  document.querySelectorAll('[data-pestana]').forEach((b) => b.classList.toggle('activa', b.dataset.pestana === nombre));
-  for (const p of ['lista', 'jugadores', 'resumen']) $('panel-' + p).hidden = p !== nombre;
-  if (nombre === 'lista') await cargarDia();
-  if (nombre === 'jugadores') pintarPlantilla();
-  if (nombre === 'resumen') await pintarResumen($('panel-resumen'), estado.equipo, estado.jugadores);
-}
-
 // ---------------------------------------------------------------------
-// TÉCNICO · JUGADORES
+// JUGADORES (solo técnico)
 // ---------------------------------------------------------------------
 async function cargarJugadores() {
   const { data, error } = await db.from('jugador').select('id_jugador, nombre_apellidos, dorsal')
@@ -255,7 +237,6 @@ function pintarPlantilla() {
     li.append(crear('span', 'dorsal', j.dorsal ?? '–'), crear('span', 'nombre', j.nombre_apellidos), quitar);
     ul.appendChild(li);
   }
-  if (!estado.jugadores.length) ul.appendChild(crear('li', 'vacio-texto', 'Todavía no hay jugadores.'));
 }
 
 $('form-jugador').addEventListener('submit', async (e) => {
@@ -270,25 +251,30 @@ $('form-jugador').addEventListener('submit', async (e) => {
   e.target.elements.nombre_apellidos.focus();
   await cargarJugadores();
   pintarPlantilla();
+  pintarLista();
 });
 
 async function quitarJugador(j) {
   if (!confirm(`¿Quitar a ${j.nombre_apellidos}? Se borrará también su asistencia.`)) return;
   const { error } = await db.from('jugador').delete().eq('id_jugador', j.id_jugador);
   if (error) return aviso(explicarError(error), 'error');
+  estado.marcas.delete(j.id_jugador);
   await cargarJugadores();
   pintarPlantilla();
+  pintarLista();
 }
 
 // ---------------------------------------------------------------------
-// TÉCNICO · PASAR LISTA
+// LA LISTA DEL DÍA
+// El técnico la pasa; el director la ve (quién fue y quién no).
 // ---------------------------------------------------------------------
 $('dia-anterior').addEventListener('click', () => { estado.dia = sumarDias(estado.dia, -1); cargarDia(); });
 $('dia-siguiente').addEventListener('click', () => { estado.dia = sumarDias(estado.dia, 1); cargarDia(); });
 
 async function cargarDia() {
   const f = aFecha(estado.dia);
-  $('dia-semana').textContent = estado.dia === hoyISO() ? 'Hoy, ' + f.toLocaleDateString('es-ES', { weekday: 'long' }) : f.toLocaleDateString('es-ES', { weekday: 'long' });
+  const semana = f.toLocaleDateString('es-ES', { weekday: 'long' });
+  $('dia-semana').textContent = estado.dia === hoyISO() ? 'Hoy, ' + semana : semana;
   $('dia-fecha').textContent = f.toLocaleDateString('es-ES', { day: 'numeric', month: 'long' });
   $('dia-siguiente').disabled = estado.dia >= hoyISO();
 
@@ -308,32 +294,53 @@ async function cargarDia() {
 function pintarLista() {
   const ol = $('lista-jugadores');
   ol.innerHTML = '';
-  $('lista-vacia').hidden = estado.jugadores.length > 0;
-  for (const j of estado.jugadores) {
-    const m = estado.marcas.get(j.id_jugador);
-    const li = crear('li', 'fila');
-    const marcas = crear('div', 'marcas');
-    const si = crear('button', 'marca si', '✓');
-    const no = crear('button', 'marca no', '✗');
-    si.type = no.type = 'button';
-    si.setAttribute('aria-label', 'Asiste');
-    no.setAttribute('aria-label', 'No asiste');
-    si.setAttribute('aria-pressed', m?.asiste === true);
-    no.setAttribute('aria-pressed', m?.asiste === false);
-    si.addEventListener('click', () => marcar(j.id_jugador, true));
-    no.addEventListener('click', () => marcar(j.id_jugador, false));
-    marcas.append(si, no);
-    li.append(crear('span', 'dorsal', j.dorsal ?? '–'), crear('span', 'nombre', j.nombre_apellidos), marcas);
+  const director = esDirector();
+  const vacia = $('lista-vacia');
+  vacia.hidden = true;
+  $('todos-presentes').hidden = director;
+  $('barra-guardar').hidden = director;
 
-    if (m?.asiste === false) {
-      const caja = crear('label', 'motivo');
-      const input = crear('input');
-      input.placeholder = 'Motivo (opcional): enfermo, examen…';
-      input.value = m.motivo ?? '';
-      input.setAttribute('aria-label', 'Motivo de la falta de ' + j.nombre_apellidos);
-      input.addEventListener('input', () => { m.motivo = input.value; marcarCambios(); });
-      caja.appendChild(input);
-      li.appendChild(caja);
+  if (!estado.jugadores.length) {
+    vacia.hidden = false;
+    vacia.textContent = director ? 'Este equipo aún no tiene jugadores.' : 'Añade a tus jugadores en «Jugadores del equipo», aquí debajo.';
+    if (!director) $('gestion').open = true;
+  } else if (director && !estado.marcas.size) {
+    vacia.hidden = false;
+    vacia.textContent = 'Este día no se pasó lista.';
+  }
+
+  const jugadores = director && !estado.marcas.size ? [] : estado.jugadores;
+  for (const j of jugadores) {
+    const m = estado.marcas.get(j.id_jugador);
+    const li = crear('li', 'fila' + (m?.asiste === true ? ' va' : m?.asiste === false ? ' no-va' : ''));
+    li.append(crear('span', 'dorsal', j.dorsal ?? '–'), crear('span', 'nombre', j.nombre_apellidos));
+
+    if (director) {
+      li.appendChild(crear('span', 'sello ' + (m?.asiste ? 'si' : m ? 'no' : 'nada'), m?.asiste ? '✓ Va' : m ? '✗ No va' : 'Sin marcar'));
+      if (m && !m.asiste && m.motivo) li.appendChild(crear('span', 'motivo-texto', m.motivo));
+    } else {
+      const marcas = crear('div', 'marcas');
+      const si = crear('button', 'marca si', '✓');
+      const no = crear('button', 'marca no', '✗');
+      si.type = no.type = 'button';
+      si.setAttribute('aria-label', 'Va');
+      no.setAttribute('aria-label', 'No va');
+      si.setAttribute('aria-pressed', m?.asiste === true);
+      no.setAttribute('aria-pressed', m?.asiste === false);
+      si.addEventListener('click', () => marcar(j.id_jugador, true));
+      no.addEventListener('click', () => marcar(j.id_jugador, false));
+      marcas.append(si, no);
+      li.appendChild(marcas);
+      if (m?.asiste === false) {
+        const caja = crear('label', 'motivo');
+        const input = crear('input');
+        input.placeholder = 'Motivo (opcional)';
+        input.value = m.motivo ?? '';
+        input.setAttribute('aria-label', 'Motivo de la falta de ' + j.nombre_apellidos);
+        input.addEventListener('input', () => { m.motivo = input.value; marcarCambios(); });
+        caja.appendChild(input);
+        li.appendChild(caja);
+      }
     }
     ol.appendChild(li);
   }
@@ -358,17 +365,23 @@ function marcarCambios() { estado.guardadas = false; pintarRecuento(); }
 
 function pintarRecuento() {
   const total = estado.jugadores.length;
-  const marcados = [...estado.marcas.values()];
-  const presentes = marcados.filter((m) => m.asiste).length;
-  const sinMarcar = total - estado.jugadores.filter((j) => estado.marcas.has(j.id_jugador)).length;
+  const marcados = estado.jugadores.filter((j) => estado.marcas.has(j.id_jugador));
+  const van = marcados.filter((j) => estado.marcas.get(j.id_jugador).asiste).length;
+  const noVan = marcados.length - van;
+  const sinMarcar = total - marcados.length;
+
+  const e = $('estado-dia');
+  if (esDirector()) {
+    e.className = 'estado-dia';
+    e.textContent = estado.marcas.size ? `${van} van · ${noVan} no van` : '';
+    return;
+  }
   const r = $('recuento');
   r.innerHTML = '';
-  r.append(crear('span', 'num', presentes), ` de ${total} presentes`);
+  r.append(crear('span', 'num', van), ` de ${total} van`);
   if (sinMarcar) r.append(crear('span', 'ayuda', ` · faltan ${sinMarcar} por marcar`));
-  const e = $('estado-dia');
-  e.textContent = estado.guardadas ? '✓ Lista guardada' : estado.entrenamiento ? 'Cambios sin guardar' : 'Sin pasar lista';
+  e.textContent = estado.guardadas ? '✓ Lista guardada' : estado.marcas.size ? 'Sin guardar' : 'Sin pasar lista';
   e.className = 'estado-dia' + (estado.guardadas ? ' guardado' : '');
-  if (!estado.marcas.size && !estado.entrenamiento) e.textContent = 'Sin pasar lista';
   $('guardar-lista').disabled = !total || sinMarcar > 0 || estado.guardadas;
 }
 
@@ -382,7 +395,7 @@ $('guardar-lista').addEventListener('click', async () => {
     if (error) { boton.disabled = false; return aviso(explicarError(error), 'error'); }
     estado.entrenamiento = data.id_entrenamiento;
   }
-  // 2. La asistencia de cada jugador (si ya estaba, se sustituye)
+  // 2. Quién va y quién no (si ya estaba guardado, se sustituye)
   const filas = estado.jugadores.map((j) => {
     const m = estado.marcas.get(j.id_jugador);
     return { id_entrenamiento: estado.entrenamiento, id_jugador: j.id_jugador, asiste: m.asiste, motivo: m.asiste ? null : (m.motivo?.trim() || null) };
@@ -393,160 +406,3 @@ $('guardar-lista').addEventListener('click', async () => {
   pintarRecuento();
   aviso('Lista guardada');
 });
-
-// ---------------------------------------------------------------------
-// RESUMEN DE UN EQUIPO (lo usan el técnico y el director)
-// ---------------------------------------------------------------------
-async function datosEquipo(idEquipo) {
-  const { data: ents, error } = await db.from('entrenamiento')
-    .select('id_entrenamiento, fecha, asistencia(id_jugador, asiste, motivo)')
-    .eq('id_equipo', idEquipo).order('fecha', { ascending: false });
-  if (error) throw error;
-  return ents;
-}
-
-async function pintarResumen(caja, equipo, jugadores, { soloLectura = false } = {}) {
-  caja.innerHTML = '';
-  caja.appendChild(crear('p', 'ayuda', 'Cargando…'));
-  let ents;
-  try { ents = await datosEquipo(equipo.id_equipo); } catch (e) { caja.innerHTML = ''; return caja.appendChild(crear('p', 'mensaje', explicarError(e))); }
-  caja.innerHTML = '';
-
-  const todas = ents.flatMap((e) => e.asistencia);
-  const pct = porcentaje(todas);
-  const faltas = todas.filter((a) => !a.asiste);
-  const cifras = crear('div', 'cifras');
-  const cifra = (valor, etiqueta) => { const c = crear('div', 'cifra'); c.append(crear('span', 'valor', valor), crear('span', 'etiqueta', etiqueta)); return c; };
-  cifras.append(
-    cifra(pct == null ? '–' : pct + ' %', 'asistencia media'),
-    cifra(ents.filter((e) => e.asistencia.length).length, 'entrenamientos con lista'),
-    cifra(faltas.length, `faltas (${faltas.filter((f) => f.motivo).length} con motivo)`),
-  );
-  caja.appendChild(cifras);
-
-  if (!ents.length) {
-    caja.appendChild(crear('p', 'vacio-texto', soloLectura ? 'Este equipo aún no ha pasado lista.' : 'Cuando pases lista, aquí verás el resumen.'));
-    return;
-  }
-
-  const col = crear('div', 'dos-col');
-  // Por jugador
-  const izq = crear('div');
-  izq.appendChild(crear('h2', 'seccion', 'Por jugador'));
-  const tabla = crear('table', 'tabla');
-  tabla.innerHTML = '<thead><tr><th>Jugador</th><th>Asistencia</th><th class="num ocultar-movil">Faltas</th><th class="ocultar-movil">Última falta</th></tr></thead>';
-  const tbody = crear('tbody');
-  const filas = jugadores.map((j) => {
-    const suyas = ents.flatMap((e) => e.asistencia.filter((a) => a.id_jugador === j.id_jugador).map((a) => ({ ...a, fecha: e.fecha })));
-    return { j, suyas, pct: porcentaje(suyas) };
-  }).sort((a, b) => (a.pct ?? 101) - (b.pct ?? 101));
-  for (const { j, suyas, pct: p } of filas) {
-    const tr = crear('tr');
-    const ultima = suyas.find((a) => !a.asiste);   // vienen de la más reciente a la más antigua
-    const tdNombre = crear('td');
-    tdNombre.append(crear('span', 'nombre', (j.dorsal != null ? j.dorsal + ' · ' : '') + j.nombre_apellidos));
-    const tdPct = crear('td'); tdPct.appendChild(barraPct(p));
-    const tdFaltas = crear('td', 'num ocultar-movil', suyas.filter((a) => !a.asiste).length);
-    const tdUltima = crear('td', 'ocultar-movil', ultima ? fechaCorta(ultima.fecha) + (ultima.motivo ? ' · ' + ultima.motivo : '') : '—');
-    tr.append(tdNombre, tdPct, tdFaltas, tdUltima);
-    tbody.appendChild(tr);
-  }
-  tabla.appendChild(tbody);
-  izq.appendChild(tabla);
-  izq.appendChild(crear('p', 'leyenda', 'Ordenados de menos a más asistencia. Verde: 85 % o más · ámbar: 70–84 % · rojo: menos del 70 %.'));
-
-  // Historial de entrenamientos
-  const der = crear('div');
-  der.appendChild(crear('h2', 'seccion', 'Entrenamientos'));
-  const nombreDe = new Map(jugadores.map((j) => [j.id_jugador, j.nombre_apellidos]));
-  const ul = crear('ul', 'historial');
-  for (const e of ents.slice(0, 30)) {
-    const li = crear('li');
-    const presentes = e.asistencia.filter((a) => a.asiste).length;
-    const cab = crear('div', 'cab');
-    cab.append(crear('span', null, fechaCorta(e.fecha)), crear('span', null, `${presentes}/${e.asistencia.length}`));
-    li.appendChild(cab);
-    const f = e.asistencia.filter((a) => !a.asiste);
-    if (f.length) {
-      const chips = crear('div', 'faltas');
-      for (const a of f) chips.appendChild(crear('span', 'chip' + (a.motivo ? ' motivo-chip' : ''), (nombreDe.get(a.id_jugador) ?? 'Jugador') + (a.motivo ? ' · ' + a.motivo : '')));
-      li.appendChild(chips);
-    }
-    if (!soloLectura) {
-      li.style.cursor = 'pointer';
-      li.title = 'Abrir la lista de este día';
-      li.addEventListener('click', () => { estado.dia = e.fecha; mostrarPestana('lista'); });
-    }
-    ul.appendChild(li);
-  }
-  der.appendChild(ul);
-  col.append(izq, der);
-  caja.appendChild(col);
-}
-
-// ---------------------------------------------------------------------
-// DIRECTOR DEPORTIVO (solo mira)
-// ---------------------------------------------------------------------
-async function cargarDirector() {
-  $('titulo').textContent = 'Todo el club';
-  $('director-club').hidden = false;
-  $('director-equipo').hidden = true;
-  const [eqs, ents] = await Promise.all([
-    db.from('equipo').select('id_equipo, nombre, categoria, temporada, lleva(usuario(nombre)), jugador(count)').order('nombre'),
-    db.from('entrenamiento').select('id_equipo, fecha, asistencia(asiste)'),
-  ]);
-  if (eqs.error || ents.error) return aviso(explicarError(eqs.error ?? ents.error), 'error');
-  estado.equipos = eqs.data;
-
-  const todas = ents.data.flatMap((e) => e.asistencia);
-  const hace30 = sumarDias(hoyISO(), -30);
-  const mes = ents.data.filter((e) => e.fecha >= hace30).flatMap((e) => e.asistencia);
-  const cifras = $('cifras-club');
-  cifras.innerHTML = '';
-  const cifra = (valor, etiqueta) => { const c = crear('div', 'cifra'); c.append(crear('span', 'valor', valor), crear('span', 'etiqueta', etiqueta)); return c; };
-  const p = porcentaje(todas), pm = porcentaje(mes);
-  cifras.append(
-    cifra(eqs.data.length, 'equipos'),
-    cifra(eqs.data.reduce((s, e) => s + (e.jugador?.[0]?.count ?? 0), 0), 'jugadores'),
-    cifra(p == null ? '–' : p + ' %', 'asistencia de la temporada'),
-    cifra(pm == null ? '–' : pm + ' %', 'asistencia últimos 30 días'),
-  );
-
-  const zona = $('tarjetas-equipos');
-  zona.innerHTML = '';
-  if (!eqs.data.length) zona.appendChild(crear('p', 'vacio-texto', 'Todavía no hay equipos. Aparecerán aquí cuando el cuerpo técnico los cree.'));
-  for (const e of eqs.data) {
-    const suyos = ents.data.filter((x) => x.id_equipo === e.id_equipo);
-    const pct = porcentaje(suyos.flatMap((x) => x.asistencia));
-    const ultimo = suyos.map((x) => x.fecha).sort().at(-1);
-    const t = crear('button', 'tarjeta');
-    t.type = 'button';
-    const tecnicos = e.lleva.map((l) => l.usuario?.nombre).filter(Boolean).join(', ') || 'Sin técnico';
-    t.append(
-      crear('h3', null, e.nombre),
-      crear('p', 'sub', [e.categoria, e.temporada].filter(Boolean).join(' · ') + ' · ' + (e.jugador?.[0]?.count ?? 0) + ' jugadores'),
-      barraPct(pct),
-      crear('p', 'sub', tecnicos + (ultimo ? ' · último entreno: ' + fechaCorta(ultimo) : ' · sin entrenos')),
-    );
-    t.addEventListener('click', () => abrirEquipoDirector(e));
-    zona.appendChild(t);
-  }
-}
-
-async function abrirEquipoDirector(e) {
-  $('director-club').hidden = true;
-  $('director-equipo').hidden = false;
-  $('titulo').textContent = e.nombre;
-  const caja = $('detalle-equipo');
-  caja.innerHTML = '';
-  const tecnicos = e.lleva.map((l) => l.usuario?.nombre).filter(Boolean).join(', ') || 'Sin técnico';
-  caja.appendChild(crear('p', 'detalle-sub', [e.categoria, e.temporada, 'Técnicos: ' + tecnicos].filter(Boolean).join(' · ')));
-  const { data: jugadores, error } = await db.from('jugador').select('id_jugador, nombre_apellidos, dorsal').eq('id_equipo', e.id_equipo).order('dorsal', { nullsFirst: false });
-  if (error) return caja.appendChild(crear('p', 'mensaje', explicarError(error)));
-  const resumen = crear('div');
-  caja.appendChild(resumen);
-  await pintarResumen(resumen, e, jugadores, { soloLectura: true });
-  window.scrollTo({ top: 0 });
-}
-
-$('volver-club').addEventListener('click', cargarDirector);

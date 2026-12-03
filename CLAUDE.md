@@ -7,9 +7,15 @@ Fut-Test: nunca se toca nada de Fut-Test desde aquí.**
 ## Quién hace qué
 - **Cuerpo técnico (rol `tecnico`)**: crea sus equipos, mete a sus jugadores y pasa
   lista cada día (asiste / no asiste, con un motivo opcional). Solo ve sus equipos.
-- **Director deportivo (rol `director`)**: ve todos los equipos del club, sus listas,
-  porcentajes y motivos. No puede cambiar nada.
+- **Director deportivo (rol `director`)**: elige equipo y día y ve quién fue y quién no,
+  con el motivo si lo hay. No puede cambiar nada.
 - **Jugadores**: no tienen cuenta; solo aparecen en las listas.
+
+## Diseño
+- Rojo con toques azules (✓ "va" en azul, ✗ "no va" en rojo). Colores al principio de `estilos.css`.
+- Pensada sobre todo para el móvil: botones grandes y la barra de "Guardar lista" fija abajo.
+- Muy simple: el técnico solo pasa lista (los jugadores se gestionan en un apartado plegado);
+  el director solo mira la lista de cada equipo y día.
 
 ## Tecnología
 - Página estática: `index.html`, `estilos.css`, `app.js`. Sin compilación.
