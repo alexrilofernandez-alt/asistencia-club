@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Asistencia · Club</title>
+  <meta name="theme-color" content="#14231d">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="estilos.css">
+</head>
+<body>
+  <!-- ============ ENTRAR ============ -->
+  <section id="vista-login" class="vista vista-login" hidden>
+    <div class="login-caja">
+      <p class="marca-grande">Asistencia</p>
+      <p class="login-sub">El registro de entrenamientos del club</p>
+      <form id="form-login">
+        <label>Email
+          <input type="email" name="email" autocomplete="username" required>
+        </label>
+        <label>Contraseña
+          <input type="password" name="password" autocomplete="current-password" required>
+        </label>
+        <button class="boton grande" type="submit">Entrar</button>
+        <p class="mensaje" id="mensaje-login"></p>
+      </form>
+      <p class="ayuda">Las cuentas las crea el club. Si no tienes una, pídesela al coordinador.</p>
+    </div>
+  </section>
+
+  <!-- ============ PRIMERA VEZ: NOMBRE ============ -->
+  <section id="vista-perfil" class="vista vista-login" hidden>
+    <div class="login-caja">
+      <p class="marca-grande">Hola</p>
+      <p class="login-sub">Es tu primera vez. ¿Cómo te llamas?</p>
+      <form id="form-perfil">
+        <label>Nombre y apellidos
+          <input type="text" name="nombre" required autocomplete="name">
+        </label>
+        <button class="boton grande" type="submit">Empezar</button>
+        <p class="mensaje" id="mensaje-perfil"></p>
+      </form>
+    </div>
+  </section>
+
+  <!-- ============ APP ============ -->
+  <section id="vista-app" class="vista" hidden>
+    <header class="cabecera">
+      <div class="cabecera-fila">
+        <div>
+          <p class="club" id="nombre-club"></p>
+          <h1 id="titulo"></h1>
+        </div>
+        <div class="usuario">
+          <span class="rol" id="rol"></span>
+          <button class="boton fantasma" id="boton-salir" type="button">Salir</button>
+        </div>
+      </div>
+      <!-- Técnico: sus equipos -->
+      <nav class="equipos" id="lista-equipos" aria-label="Mis equipos"></nav>
+    </header>
+
+    <main>
+      <!-- ---------- TÉCNICO ---------- -->
+      <div id="zona-tecnico" hidden>
+        <div class="vacio" id="sin-equipos" hidden>
+          <h2>Crea tu primer equipo</h2>
+          <p>Después podrás meter a tus jugadores y pasar lista en cada entrenamiento.</p>
+          <button class="boton" type="button" data-nuevo-equipo>Crear equipo</button>
+        </div>
+
+        <div id="con-equipo" hidden>
+          <div class="pestanas" role="tablist">
+            <button type="button" data-pestana="lista" class="activa">Pasar lista</button>
+            <button type="button" data-pestana="jugadores">Jugadores</button>
+            <button type="button" data-pestana="resumen">Resumen</button>
+          </div>
+
+          <!-- Pasar lista -->
+          <section class="panel" id="panel-lista">
+            <div class="dia">
+              <button class="flecha" type="button" id="dia-anterior" aria-label="Día anterior">‹</button>
+              <div class="dia-texto">
+                <p class="dia-semana" id="dia-semana"></p>
+                <p class="dia-fecha" id="dia-fecha"></p>
+              </div>
+              <button class="flecha" type="button" id="dia-siguiente" aria-label="Día siguiente">›</button>
+            </div>
+            <div class="dia-acciones">
+              <span class="estado-dia" id="estado-dia"></span>
+              <button class="boton suave" type="button" id="todos-presentes">Todos presentes</button>
+            </div>
+            <ol class="lista" id="lista-jugadores"></ol>
+            <p class="vacio-texto" id="lista-vacia" hidden>Aún no hay jugadores en este equipo. Añádelos en la pestaña «Jugadores».</p>
+            <div class="barra-guardar">
+              <p class="recuento" id="recuento"></p>
+              <button class="boton" type="button" id="guardar-lista">Guardar lista</button>
+            </div>
+          </section>
+
+          <!-- Jugadores -->
+          <section class="panel" id="panel-jugadores" hidden>
+            <form id="form-jugador" class="form-fila">
+              <label class="crece">Nombre y apellidos
+                <input type="text" name="nombre_apellidos" required>
+              </label>
+              <label class="corto">Dorsal
+                <input type="number" name="dorsal" min="0" max="99" inputmode="numeric">
+              </label>
+              <button class="boton" type="submit">Añadir</button>
+            </form>
+            <p class="mensaje" id="mensaje-jugador"></p>
+            <ul class="plantilla" id="plantilla"></ul>
+            <div class="zona-peligro">
+              <button class="boton peligro" type="button" id="borrar-equipo">Borrar este equipo</button>
+            </div>
+          </section>
+
+          <!-- Resumen -->
+          <section class="panel" id="panel-resumen" hidden></section>
+        </div>
+      </div>
+
+      <!-- ---------- DIRECTOR ---------- -->
+      <div id="zona-director" hidden>
+        <div id="director-club">
+          <div class="cifras" id="cifras-club"></div>
+          <h2 class="seccion">Equipos</h2>
+          <div class="tarjetas" id="tarjetas-equipos"></div>
+        </div>
+        <div id="director-equipo" hidden>
+          <button class="volver" type="button" id="volver-club">‹ Todos los equipos</button>
+          <div id="detalle-equipo"></div>
+        </div>
+      </div>
+    </main>
+  </section>
+
+  <!-- Crear equipo -->
+  <dialog id="dialogo-equipo" class="dialogo">
+    <form id="form-equipo" method="dialog">
+      <h2>Nuevo equipo</h2>
+      <label>Nombre
+        <input type="text" name="nombre" required placeholder="Alevín A">
+      </label>
+      <label>Categoría
+        <input type="text" name="categoria" placeholder="Alevín">
+      </label>
+      <label>Temporada
+        <input type="text" name="temporada" value="2026/27">
+      </label>
+      <p class="mensaje" id="mensaje-equipo"></p>
+      <div class="acciones">
+        <button type="button" class="boton suave" data-cerrar>Cancelar</button>
+        <button type="submit" class="boton">Crear equipo</button>
+      </div>
+    </form>
+  </dialog>
+
+  <div class="aviso" id="aviso" role="status" aria-live="polite"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="app.js"></script>
+</body>
+</html>
