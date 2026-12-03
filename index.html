@@ -59,7 +59,8 @@
     <header class="cabecera">
       <div class="cabecera-fila">
         <div>
-          <p class="club" id="nombre-club"></p>
+          <p class="club"><span id="nombre-club"></span>
+            <button type="button" class="editar-club" id="editar-club" hidden aria-label="Cambiar el nombre del club">✎ Cambiar</button></p>
           <h1 id="titulo"></h1>
         </div>
         <div class="usuario">
@@ -145,6 +146,21 @@
       <div class="acciones">
         <button type="button" class="boton suave" data-cerrar>Cancelar</button>
         <button type="submit" class="boton">Crear equipo</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Director: nombre del club -->
+  <dialog id="dialogo-club" class="dialogo">
+    <form id="form-club" method="dialog">
+      <h2>Nombre del club</h2>
+      <label>Nombre
+        <input type="text" name="nombre" required maxlength="60" placeholder="C.D. …">
+      </label>
+      <p class="mensaje" id="mensaje-club"></p>
+      <div class="acciones">
+        <button type="button" class="boton suave" data-cerrar>Cancelar</button>
+        <button type="submit" class="boton">Guardar</button>
       </div>
     </form>
   </dialog>

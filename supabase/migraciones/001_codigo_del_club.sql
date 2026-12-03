@@ -38,3 +38,17 @@ end $$;
 
 revoke all on function public.crear_perfil(text, text) from public, anon;
 grant execute on function public.crear_perfil(text, text) to authenticated;
+
+-- 3. El director deportivo pone (y cambia) el nombre del club
+create function public.cambiar_nombre_club(p_nombre text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if not privado.es_director() then
+    raise exception 'Solo el director deportivo puede cambiar el nombre del club';
+  end if;
+  if coalesce(trim(p_nombre), '') = '' then raise exception 'El nombre no puede estar vacío'; end if;
+  update public.club set nombre = trim(p_nombre) where id_club = privado.mi_club();
+end $$;
+
+revoke all on function public.cambiar_nombre_club(text) from public, anon;
+grant execute on function public.cambiar_nombre_club(text) to authenticated;

@@ -152,6 +152,9 @@ async function alEntrar() {
   // El director ve el código del club para pasárselo a los entrenadores
   $('codigo-club').hidden = !(u.rol === 'director' && u.club?.codigo);
   $('codigo-valor').textContent = u.club?.codigo ?? '';
+  $('editar-club').hidden = u.rol !== 'director';
+  // Si el club aún se llama "Mi club", se le pide al director que le ponga nombre
+  if (u.rol === 'director' && (u.club?.nombre ?? 'Mi club') === 'Mi club') abrirNombreClub();
   await cargarEquipos();
 }
 
@@ -448,4 +451,23 @@ $('compartir-codigo').addEventListener('click', async () => {
     await navigator.clipboard.writeText(texto);
     aviso('Mensaje copiado: pégalo en WhatsApp');
   } catch { /* el usuario canceló */ }
+});
+
+// Nombre del club (solo director)
+function abrirNombreClub() {
+  const n = estado.usuario?.club?.nombre;
+  $('form-club').elements.nombre.value = n && n !== 'Mi club' ? n : '';
+  mensaje('mensaje-club', '');
+  $('dialogo-club').showModal();
+}
+$('editar-club').addEventListener('click', abrirNombreClub);
+$('form-club').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const { nombre } = datos(e.target);
+  const { error } = await db.rpc('cambiar_nombre_club', { p_nombre: nombre });
+  if (error) return mensaje('mensaje-club', explicarError(error));
+  estado.usuario.club.nombre = nombre;
+  $('nombre-club').textContent = nombre;
+  $('dialogo-club').close();
+  aviso('Nombre del club guardado');
 });
