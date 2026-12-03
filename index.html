@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Asistencia · Club</title>
-  <meta name="theme-color" content="#14231d">
+  <meta name="theme-color" content="#a3111b">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700;800&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -63,78 +63,51 @@
     </header>
 
     <main>
-      <!-- ---------- TÉCNICO ---------- -->
-      <div id="zona-tecnico" hidden>
-        <div class="vacio" id="sin-equipos" hidden>
-          <h2>Crea tu primer equipo</h2>
-          <p>Después podrás meter a tus jugadores y pasar lista en cada entrenamiento.</p>
-          <button class="boton" type="button" data-nuevo-equipo>Crear equipo</button>
-        </div>
+      <div class="vacio" id="sin-equipos" hidden>
+        <h2 id="sin-equipos-titulo">Crea tu primer equipo</h2>
+        <p id="sin-equipos-texto">Después añade a tus jugadores y ya puedes pasar lista.</p>
+        <button class="boton" type="button" data-nuevo-equipo id="boton-primer-equipo">Crear equipo</button>
+      </div>
 
-        <div id="con-equipo" hidden>
-          <div class="pestanas" role="tablist">
-            <button type="button" data-pestana="lista" class="activa">Pasar lista</button>
-            <button type="button" data-pestana="jugadores">Jugadores</button>
-            <button type="button" data-pestana="resumen">Resumen</button>
+      <section class="panel" id="panel-lista" hidden>
+        <div class="dia">
+          <button class="flecha" type="button" id="dia-anterior" aria-label="Día anterior">‹</button>
+          <div class="dia-texto">
+            <p class="dia-semana" id="dia-semana"></p>
+            <p class="dia-fecha" id="dia-fecha"></p>
           </div>
-
-          <!-- Pasar lista -->
-          <section class="panel" id="panel-lista">
-            <div class="dia">
-              <button class="flecha" type="button" id="dia-anterior" aria-label="Día anterior">‹</button>
-              <div class="dia-texto">
-                <p class="dia-semana" id="dia-semana"></p>
-                <p class="dia-fecha" id="dia-fecha"></p>
-              </div>
-              <button class="flecha" type="button" id="dia-siguiente" aria-label="Día siguiente">›</button>
-            </div>
-            <div class="dia-acciones">
-              <span class="estado-dia" id="estado-dia"></span>
-              <button class="boton suave" type="button" id="todos-presentes">Todos presentes</button>
-            </div>
-            <ol class="lista" id="lista-jugadores"></ol>
-            <p class="vacio-texto" id="lista-vacia" hidden>Aún no hay jugadores en este equipo. Añádelos en la pestaña «Jugadores».</p>
-            <div class="barra-guardar">
-              <p class="recuento" id="recuento"></p>
-              <button class="boton" type="button" id="guardar-lista">Guardar lista</button>
-            </div>
-          </section>
-
-          <!-- Jugadores -->
-          <section class="panel" id="panel-jugadores" hidden>
-            <form id="form-jugador" class="form-fila">
-              <label class="crece">Nombre y apellidos
-                <input type="text" name="nombre_apellidos" required>
-              </label>
-              <label class="corto">Dorsal
-                <input type="number" name="dorsal" min="0" max="99" inputmode="numeric">
-              </label>
-              <button class="boton" type="submit">Añadir</button>
-            </form>
-            <p class="mensaje" id="mensaje-jugador"></p>
-            <ul class="plantilla" id="plantilla"></ul>
-            <div class="zona-peligro">
-              <button class="boton peligro" type="button" id="borrar-equipo">Borrar este equipo</button>
-            </div>
-          </section>
-
-          <!-- Resumen -->
-          <section class="panel" id="panel-resumen" hidden></section>
+          <button class="flecha" type="button" id="dia-siguiente" aria-label="Día siguiente">›</button>
         </div>
-      </div>
+        <div class="dia-acciones">
+          <span class="estado-dia" id="estado-dia"></span>
+          <button class="boton suave" type="button" id="todos-presentes">Todos presentes</button>
+        </div>
+        <ol class="lista" id="lista-jugadores"></ol>
+        <p class="vacio-texto" id="lista-vacia" hidden></p>
+        <div class="barra-guardar" id="barra-guardar">
+          <p class="recuento" id="recuento"></p>
+          <button class="boton" type="button" id="guardar-lista">Guardar lista</button>
+        </div>
+      </section>
 
-      <!-- ---------- DIRECTOR ---------- -->
-      <div id="zona-director" hidden>
-        <div id="director-club">
-          <div class="cifras" id="cifras-club"></div>
-          <h2 class="seccion">Equipos</h2>
-          <div class="tarjetas" id="tarjetas-equipos"></div>
+      <!-- Solo técnico: jugadores del equipo (plegado) -->
+      <details class="gestion" id="gestion" hidden>
+        <summary>Jugadores del equipo</summary>
+        <form id="form-jugador" class="form-fila">
+          <label class="crece">Nombre y apellidos
+            <input type="text" name="nombre_apellidos" required>
+          </label>
+          <label class="corto">Dorsal
+            <input type="number" name="dorsal" min="0" max="99" inputmode="numeric">
+          </label>
+          <button class="boton" type="submit">Añadir</button>
+        </form>
+        <p class="mensaje" id="mensaje-jugador"></p>
+        <ul class="plantilla" id="plantilla"></ul>
+        <div class="zona-peligro">
+          <button class="boton peligro" type="button" id="borrar-equipo">Borrar este equipo</button>
         </div>
-        <div id="director-equipo" hidden>
-          <button class="volver" type="button" id="volver-club">‹ Todos los equipos</button>
-          <div id="detalle-equipo"></div>
-        </div>
-      </div>
+      </details>
     </main>
   </section>
 
