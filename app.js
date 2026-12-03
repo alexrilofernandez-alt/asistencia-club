@@ -60,6 +60,9 @@ function explicarError(error) {
   const t = `${error?.code ?? ''} ${error?.message ?? ''}`;
   if (/Invalid login/i.test(t)) return 'Email o contraseña incorrectos.';
   if (/Email not confirmed/i.test(t)) return 'Esta cuenta aún no está confirmada.';
+  if (/already registered|already exists/i.test(t)) return 'Ya hay una cuenta con ese email. Pulsa «Entrar».';
+  if (/signup.*disabled|Signups not allowed/i.test(t)) return 'Ahora mismo no se pueden crear cuentas. Pregunta al director deportivo.';
+  if (/Password should be/i.test(t)) return 'La contraseña tiene que tener al menos 6 caracteres.';
   if (/42501|row-level security|permission/i.test(t)) return 'No tienes permiso para hacer esto.';
   if (/Failed to fetch|NetworkError/i.test(t)) return 'Sin conexión. Revisa internet y vuelve a intentarlo.';
   return 'Algo ha fallado: ' + (error?.message ?? 'error desconocido');
@@ -80,23 +83,49 @@ const esDirector = () => estado.usuario?.rol === 'director';
 // ---------------------------------------------------------------------
 // ENTRAR Y SALIR
 // ---------------------------------------------------------------------
+// Entrar o crear cuenta (el mismo formulario, con un campo más al crearla)
+let creandoCuenta = false;
+function pintarModoLogin() {
+  $('campo-repetir').hidden = !creandoCuenta;
+  $('form-login').elements.password2.required = creandoCuenta;
+  $('form-login').elements.password.autocomplete = creandoCuenta ? 'new-password' : 'current-password';
+  $('boton-login').textContent = creandoCuenta ? 'Crear cuenta' : 'Entrar';
+  $('ayuda-login').firstChild.textContent = creandoCuenta ? '¿Ya tienes cuenta? ' : '¿Eres entrenador y aún no tienes cuenta? ';
+  $('cambiar-modo').textContent = creandoCuenta ? 'Entrar' : 'Crear cuenta';
+  mensaje('mensaje-login', '');
+}
+$('cambiar-modo').addEventListener('click', () => { creandoCuenta = !creandoCuenta; pintarModoLogin(); });
+
 $('form-login').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const boton = e.target.querySelector('button');
+  const boton = $('boton-login');
+  const { email, password, password2 } = datos(e.target);
+  if (creandoCuenta && password !== password2) return mensaje('mensaje-login', 'Las contraseñas no coinciden.');
   boton.disabled = true;
-  const { email, password } = datos(e.target);
-  const { error } = await db.auth.signInWithPassword({ email, password });
+  const { data, error } = creandoCuenta
+    ? await db.auth.signUp({ email, password })
+    : await db.auth.signInWithPassword({ email, password });
   boton.disabled = false;
-  if (error) mensaje('mensaje-login', explicarError(error));
+  if (error) return mensaje('mensaje-login', explicarError(error));
+  if (creandoCuenta && !data.session) {
+    creandoCuenta = false;
+    pintarModoLogin();
+    mensaje('mensaje-login', 'Cuenta creada. Revisa tu email para confirmarla y después entra aquí.', 'ok');
+  }
 });
 
 $('boton-salir').addEventListener('click', () => db.auth.signOut());
+$('salir-perfil').addEventListener('click', () => db.auth.signOut());
 
 $('form-perfil').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const { nombre } = datos(e.target);
-  const { error } = await db.rpc('crear_perfil', { p_nombre: nombre });
-  if (error) return mensaje('mensaje-perfil', explicarError(error));
+  const { nombre, codigo } = datos(e.target);
+  const { error } = await db.rpc('crear_perfil', { p_nombre: nombre, p_codigo: codigo });
+  if (error) {
+    return mensaje('mensaje-perfil', /c[oó]digo/i.test(error.message ?? '')
+      ? 'Ese código no es correcto. Pídeselo al director deportivo.'
+      : explicarError(error));
+  }
   await alEntrar();
 });
 
@@ -112,7 +141,7 @@ db.auth.onAuthStateChange((_evento, sesion) => {
 async function alEntrar() {
   const { data: { user } } = await db.auth.getUser();
   if (!user) return mostrar('login');
-  const { data: u, error } = await db.from('usuario').select('id_usuario, nombre, rol, id_club, club(nombre)').eq('id_usuario', user.id).maybeSingle();
+  const { data: u, error } = await db.from('usuario').select('id_usuario, nombre, rol, id_club, club(nombre, codigo)').eq('id_usuario', user.id).maybeSingle();
   if (error) { mostrar('login'); return mensaje('mensaje-login', explicarError(error)); }
   if (!u) return mostrar('perfil');
 
@@ -120,6 +149,12 @@ async function alEntrar() {
   $('nombre-club').textContent = u.club?.nombre ?? '';
   $('rol').textContent = u.rol === 'director' ? 'Director deportivo' : 'Cuerpo técnico';
   mostrar('app');
+  // El director ve el código del club para pasárselo a los entrenadores
+  $('codigo-club').hidden = !(u.rol === 'director' && u.club?.codigo);
+  $('codigo-valor').textContent = u.club?.codigo ?? '';
+  $('editar-club').hidden = u.rol !== 'director';
+  // Si el club aún se llama "Mi club", se le pide al director que le ponga nombre
+  if (u.rol === 'director' && (u.club?.nombre ?? 'Mi club') === 'Mi club') abrirNombreClub();
   await cargarEquipos();
 }
 
@@ -405,4 +440,34 @@ $('guardar-lista').addEventListener('click', async () => {
   estado.guardadas = true;
   pintarRecuento();
   aviso('Lista guardada');
+});
+
+// Compartir el código del club (director)
+$('compartir-codigo').addEventListener('click', async () => {
+  const codigo = estado.usuario?.club?.codigo;
+  const texto = `Para pasar lista en la app de asistencia del club: entra en ${location.origin}, pulsa «Crear cuenta» y, cuando te lo pida, escribe el código del club: ${codigo}`;
+  try {
+    if (navigator.share) return await navigator.share({ text: texto });
+    await navigator.clipboard.writeText(texto);
+    aviso('Mensaje copiado: pégalo en WhatsApp');
+  } catch { /* el usuario canceló */ }
+});
+
+// Nombre del club (solo director)
+function abrirNombreClub() {
+  const n = estado.usuario?.club?.nombre;
+  $('form-club').elements.nombre.value = n && n !== 'Mi club' ? n : '';
+  mensaje('mensaje-club', '');
+  $('dialogo-club').showModal();
+}
+$('editar-club').addEventListener('click', abrirNombreClub);
+$('form-club').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const { nombre } = datos(e.target);
+  const { error } = await db.rpc('cambiar_nombre_club', { p_nombre: nombre });
+  if (error) return mensaje('mensaje-club', explicarError(error));
+  estado.usuario.club.nombre = nombre;
+  $('nombre-club').textContent = nombre;
+  $('dialogo-club').close();
+  aviso('Nombre del club guardado');
 });

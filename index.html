@@ -21,12 +21,17 @@
           <input type="email" name="email" autocomplete="username" required>
         </label>
         <label>Contraseña
-          <input type="password" name="password" autocomplete="current-password" required>
+          <input type="password" name="password" autocomplete="current-password" required minlength="6">
         </label>
-        <button class="boton grande" type="submit">Entrar</button>
+        <label id="campo-repetir" hidden>Repite la contraseña
+          <input type="password" name="password2" autocomplete="new-password" minlength="6">
+        </label>
+        <button class="boton grande" type="submit" id="boton-login">Entrar</button>
         <p class="mensaje" id="mensaje-login"></p>
       </form>
-      <p class="ayuda">Las cuentas las crea el club. Si no tienes una, pídesela al coordinador.</p>
+      <p class="ayuda" id="ayuda-login">¿Eres entrenador y aún no tienes cuenta?
+        <button type="button" class="enlace" id="cambiar-modo">Crear cuenta</button>
+      </p>
     </div>
   </section>
 
@@ -34,14 +39,18 @@
   <section id="vista-perfil" class="vista vista-login" hidden>
     <div class="login-caja">
       <p class="marca-grande">Hola</p>
-      <p class="login-sub">Es tu primera vez. ¿Cómo te llamas?</p>
+      <p class="login-sub">Es tu primera vez. Dinos tu nombre y el código del club (te lo da el director deportivo).</p>
       <form id="form-perfil">
         <label>Nombre y apellidos
           <input type="text" name="nombre" required autocomplete="name">
         </label>
+        <label>Código del club
+          <input type="text" name="codigo" required autocomplete="off" autocapitalize="characters" spellcheck="false" class="codigo">
+        </label>
         <button class="boton grande" type="submit">Empezar</button>
         <p class="mensaje" id="mensaje-perfil"></p>
       </form>
+      <p class="ayuda"><button type="button" class="enlace" id="salir-perfil">Salir</button></p>
     </div>
   </section>
 
@@ -50,7 +59,8 @@
     <header class="cabecera">
       <div class="cabecera-fila">
         <div>
-          <p class="club" id="nombre-club"></p>
+          <p class="club"><span id="nombre-club"></span>
+            <button type="button" class="editar-club" id="editar-club" hidden aria-label="Cambiar el nombre del club">✎ Cambiar</button></p>
           <h1 id="titulo"></h1>
         </div>
         <div class="usuario">
@@ -63,6 +73,14 @@
     </header>
 
     <main>
+      <!-- Solo director: código para que los entrenadores se den de alta -->
+      <div class="codigo-club" id="codigo-club" hidden>
+        <div>
+          <p class="codigo-titulo">Código para entrenadores nuevos</p>
+          <p class="codigo-valor" id="codigo-valor"></p>
+        </div>
+        <button class="boton suave" type="button" id="compartir-codigo">Compartir</button>
+      </div>
       <div class="vacio" id="sin-equipos" hidden>
         <h2 id="sin-equipos-titulo">Crea tu primer equipo</h2>
         <p id="sin-equipos-texto">Después añade a tus jugadores y ya puedes pasar lista.</p>
@@ -128,6 +146,21 @@
       <div class="acciones">
         <button type="button" class="boton suave" data-cerrar>Cancelar</button>
         <button type="submit" class="boton">Crear equipo</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Director: nombre del club -->
+  <dialog id="dialogo-club" class="dialogo">
+    <form id="form-club" method="dialog">
+      <h2>Nombre del club</h2>
+      <label>Nombre
+        <input type="text" name="nombre" required maxlength="60" placeholder="C.D. …">
+      </label>
+      <p class="mensaje" id="mensaje-club"></p>
+      <div class="acciones">
+        <button type="button" class="boton suave" data-cerrar>Cancelar</button>
+        <button type="submit" class="boton">Guardar</button>
       </div>
     </form>
   </dialog>
