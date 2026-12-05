@@ -34,6 +34,18 @@ function crear(etiqueta, clase, texto) {
   return el;
 }
 
+// Icono del dibujo de index.html (ej.: icono('si'))
+function icono(nombre, clase = '') {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('class', ('i ' + clase).trim());
+  svg.setAttribute('aria-hidden', 'true');
+  const use = document.createElementNS(ns, 'use');
+  use.setAttribute('href', '#i-' + nombre);
+  svg.appendChild(use);
+  return svg;
+}
+
 function hoyISO() { return aISO(new Date()); }
 function aISO(d) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
 function aFecha(iso) { const [a, m, d] = iso.split('-').map(Number); return new Date(a, m - 1, d); }
@@ -75,8 +87,18 @@ function datos(form) {
 }
 
 function mostrar(vista) {
-  for (const v of ['login', 'perfil', 'app']) $('vista-' + v).hidden = v !== vista;
+  for (const v of ['login', 'perfil', 'app', 'jugadores', 'club']) $('vista-' + v).hidden = v !== vista;
+  window.scrollTo(0, 0);
 }
+
+// Pantallas secundarias (Jugadores, Club): se abren encima de la principal y
+// el botón "atrás" del móvil vuelve a la principal.
+function abrirPantalla(vista) {
+  history.pushState({ vista }, '');
+  mostrar(vista);
+}
+window.addEventListener('popstate', () => { if (estado.usuario) mostrar('app'); });
+document.querySelectorAll('[data-volver]').forEach((b) => b.addEventListener('click', () => history.back()));
 
 const esDirector = () => estado.usuario?.rol === 'director';
 
@@ -90,8 +112,8 @@ function pintarModoLogin() {
   $('form-login').elements.password2.required = creandoCuenta;
   $('form-login').elements.password.autocomplete = creandoCuenta ? 'new-password' : 'current-password';
   $('boton-login').textContent = creandoCuenta ? 'Crear cuenta' : 'Entrar';
-  $('ayuda-login').firstChild.textContent = creandoCuenta ? '¿Ya tienes cuenta? ' : '¿Eres entrenador y aún no tienes cuenta? ';
-  $('cambiar-modo').textContent = creandoCuenta ? 'Entrar' : 'Crear cuenta';
+  $('titulo-login').textContent = creandoCuenta ? 'Nueva cuenta' : 'Asistencia';
+  $('cambiar-modo').textContent = creandoCuenta ? 'Ya tengo cuenta' : 'Crear cuenta';
   mensaje('mensaje-login', '');
 }
 $('cambiar-modo').addEventListener('click', () => { creandoCuenta = !creandoCuenta; pintarModoLogin(); });
@@ -110,20 +132,32 @@ $('form-login').addEventListener('submit', async (e) => {
   if (creandoCuenta && !data.session) {
     creandoCuenta = false;
     pintarModoLogin();
-    mensaje('mensaje-login', 'Cuenta creada. Revisa tu email para confirmarla y después entra aquí.', 'ok');
+    mensaje('mensaje-login', 'Cuenta creada. Confírmala desde tu email.', 'ok');
   }
 });
 
 $('boton-salir').addEventListener('click', () => db.auth.signOut());
 $('salir-perfil').addEventListener('click', () => db.auth.signOut());
+$('salir-club').addEventListener('click', () => db.auth.signOut());
+
+// Primera vez, en dos pasos: 1) nombre  2) código del club
+function pasoPerfil(n) {
+  $('form-nombre').hidden = n !== 1;
+  $('form-perfil').hidden = n !== 2;
+  mensaje('mensaje-perfil', '');
+  (n === 1 ? $('form-nombre').elements.nombre : $('form-perfil').elements.codigo).focus();
+}
+$('form-nombre').addEventListener('submit', (e) => { e.preventDefault(); pasoPerfil(2); });
+$('volver-nombre').addEventListener('click', () => pasoPerfil(1));
 
 $('form-perfil').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const { nombre, codigo } = datos(e.target);
+  const { codigo } = datos(e.target);
+  const { nombre } = datos($('form-nombre'));
   const { error } = await db.rpc('crear_perfil', { p_nombre: nombre, p_codigo: codigo });
   if (error) {
     return mensaje('mensaje-perfil', /c[oó]digo/i.test(error.message ?? '')
-      ? 'Ese código no es correcto. Pídeselo al director deportivo.'
+      ? 'Código incorrecto'
       : explicarError(error));
   }
   await alEntrar();
@@ -143,16 +177,18 @@ async function alEntrar() {
   if (!user) return mostrar('login');
   const { data: u, error } = await db.from('usuario').select('id_usuario, nombre, rol, id_club, club(nombre, codigo)').eq('id_usuario', user.id).maybeSingle();
   if (error) { mostrar('login'); return mensaje('mensaje-login', explicarError(error)); }
-  if (!u) return mostrar('perfil');
+  if (!u) { mostrar('perfil'); return pasoPerfil(1); }
 
   estado.usuario = u;
   $('nombre-club').textContent = u.club?.nombre ?? '';
   $('rol').textContent = u.rol === 'director' ? 'Director deportivo' : 'Cuerpo técnico';
   mostrar('app');
-  // El director ve el código del club para pasárselo a los entrenadores
-  $('codigo-club').hidden = !(u.rol === 'director' && u.club?.codigo);
+  // Director: en vez de "Salir", el escudo que abre la pantalla del club
+  // (nombre del club, código para entrenadores y salir)
+  $('boton-salir').hidden = u.rol === 'director';
+  $('abrir-club').hidden = u.rol !== 'director';
   $('codigo-valor').textContent = u.club?.codigo ?? '';
-  $('editar-club').hidden = u.rol !== 'director';
+  $('club-nombre-grande').textContent = u.club?.nombre ?? '';
   // Si el club aún se llama "Mi club", se le pide al director que le ponga nombre
   if (u.rol === 'director' && (u.club?.nombre ?? 'Mi club') === 'Mi club') abrirNombreClub();
   await cargarEquipos();
@@ -177,10 +213,6 @@ async function cargarEquipos(elegir = null) {
   if (!data.length) {
     estado.equipo = null;
     $('titulo').textContent = 'Hola, ' + estado.usuario.nombre.split(' ')[0];
-    $('sin-equipos-titulo').textContent = esDirector() ? 'Aún no hay equipos' : 'Crea tu primer equipo';
-    $('sin-equipos-texto').textContent = esDirector()
-      ? 'Cuando el cuerpo técnico cree sus equipos y pase lista, aquí verás quién va y quién no.'
-      : 'Después añade a tus jugadores y ya puedes pasar lista.';
     $('boton-primer-equipo').hidden = esDirector();
     pintarListaEquipos();
     return;
@@ -237,9 +269,8 @@ $('form-equipo').addEventListener('submit', async (e) => {
   if (error) return mensaje('mensaje-equipo', explicarError(error));
   $('dialogo-equipo').close();
   await cargarEquipos(id);
-  $('gestion').open = true;
-  $('form-jugador').elements.nombre_apellidos.focus();
-  aviso('Equipo creado. Ahora añade a tus jugadores.');
+  abrirJugadores();
+  aviso('Equipo creado');
 });
 
 $('borrar-equipo').addEventListener('click', async () => {
@@ -247,13 +278,23 @@ $('borrar-equipo').addEventListener('click', async () => {
   if (!confirm(`¿Borrar ${e.nombre}? Se borrarán sus jugadores y todas sus listas. No se puede deshacer.`)) return;
   const { error } = await db.from('equipo').delete().eq('id_equipo', e.id_equipo);
   if (error) return aviso(explicarError(error), 'error');
+  history.back();
   await cargarEquipos();
   aviso('Equipo borrado');
 });
 
 // ---------------------------------------------------------------------
-// JUGADORES (solo técnico)
+// JUGADORES (solo técnico, en su propia pantalla)
 // ---------------------------------------------------------------------
+function abrirJugadores() {
+  $('jugadores-equipo').textContent = estado.equipo?.nombre ?? '';
+  mensaje('mensaje-jugador', '');
+  abrirPantalla('jugadores');
+  if (!estado.jugadores.length) $('form-jugador').elements.nombre_apellidos.focus();
+}
+$('gestion').addEventListener('click', abrirJugadores);
+$('lista-vacia-boton').addEventListener('click', abrirJugadores);
+
 async function cargarJugadores() {
   const { data, error } = await db.from('jugador').select('id_jugador, nombre_apellidos, dorsal')
     .eq('id_equipo', estado.equipo.id_equipo).order('dorsal', { nullsFirst: false }).order('nombre_apellidos');
@@ -266,12 +307,16 @@ function pintarPlantilla() {
   ul.innerHTML = '';
   for (const j of estado.jugadores) {
     const li = crear('li');
-    const quitar = crear('button', 'quitar', 'Quitar');
+    const quitar = crear('button', 'quitar');
     quitar.type = 'button';
+    quitar.setAttribute('aria-label', 'Quitar a ' + j.nombre_apellidos);
+    quitar.appendChild(icono('papelera'));
     quitar.addEventListener('click', () => quitarJugador(j));
     li.append(crear('span', 'dorsal', j.dorsal ?? '–'), crear('span', 'nombre', j.nombre_apellidos), quitar);
     ul.appendChild(li);
   }
+  $('plantilla-vacia').hidden = estado.jugadores.length > 0;
+  $('contador-jugadores').textContent = estado.jugadores.length || '';
 }
 
 $('form-jugador').addEventListener('submit', async (e) => {
@@ -332,16 +377,20 @@ function pintarLista() {
   const director = esDirector();
   const vacia = $('lista-vacia');
   vacia.hidden = true;
+  $('lista-vacia-boton').hidden = true;
   $('todos-presentes').hidden = director;
   $('barra-guardar').hidden = director;
 
+  const iconoVacio = $('lista-vacia-icono').firstElementChild;
   if (!estado.jugadores.length) {
     vacia.hidden = false;
-    vacia.textContent = director ? 'Este equipo aún no tiene jugadores.' : 'Añade a tus jugadores en «Jugadores del equipo», aquí debajo.';
-    if (!director) $('gestion').open = true;
+    iconoVacio.setAttribute('href', '#i-equipo');
+    $('lista-vacia-texto').textContent = 'Sin jugadores';
+    $('lista-vacia-boton').hidden = director;
   } else if (director && !estado.marcas.size) {
     vacia.hidden = false;
-    vacia.textContent = 'Este día no se pasó lista.';
+    iconoVacio.setAttribute('href', '#i-sin-lista');
+    $('lista-vacia-texto').textContent = 'Sin lista';
   }
 
   const jugadores = director && !estado.marcas.size ? [] : estado.jugadores;
@@ -351,7 +400,10 @@ function pintarLista() {
     li.append(crear('span', 'dorsal', j.dorsal ?? '–'), crear('span', 'nombre', j.nombre_apellidos));
 
     if (director) {
-      li.appendChild(crear('span', 'sello ' + (m?.asiste ? 'si' : m ? 'no' : 'nada'), m?.asiste ? '✓ Va' : m ? '✗ No va' : 'Sin marcar'));
+      const sello = crear('span', 'sello ' + (m?.asiste ? 'si' : m ? 'no' : 'nada'));
+      sello.setAttribute('aria-label', m?.asiste ? 'Va' : m ? 'No va' : 'Sin marcar');
+      sello.appendChild(m ? icono(m.asiste ? 'si' : 'no') : crear('span', '', '–'));
+      li.appendChild(sello);
       if (m && !m.asiste && m.motivo) li.appendChild(crear('span', 'motivo-texto', m.motivo));
     } else {
       const marcas = crear('div', 'marcas');
@@ -407,8 +459,14 @@ function pintarRecuento() {
 
   const e = $('estado-dia');
   if (esDirector()) {
-    e.className = 'estado-dia';
-    e.textContent = estado.marcas.size ? `${van} van · ${noVan} no van` : '';
+    e.className = 'estado-dia cuenta';
+    e.innerHTML = '';
+    if (estado.marcas.size) {
+      e.setAttribute('aria-label', `${van} van, ${noVan} no van`);
+      e.append(crear('span', 'cuenta-si'), crear('span', 'cuenta-no'));
+      e.firstChild.append(icono('si'), String(van));
+      e.lastChild.append(icono('no'), String(noVan));
+    }
     return;
   }
   const r = $('recuento');
@@ -449,9 +507,12 @@ $('compartir-codigo').addEventListener('click', async () => {
   try {
     if (navigator.share) return await navigator.share({ text: texto });
     await navigator.clipboard.writeText(texto);
-    aviso('Mensaje copiado: pégalo en WhatsApp');
+    aviso('Copiado');
   } catch { /* el usuario canceló */ }
 });
+
+// Pantalla del club (solo director)
+$('abrir-club').addEventListener('click', () => abrirPantalla('club'));
 
 // Nombre del club (solo director)
 function abrirNombreClub() {
@@ -468,6 +529,7 @@ $('form-club').addEventListener('submit', async (e) => {
   if (error) return mensaje('mensaje-club', explicarError(error));
   estado.usuario.club.nombre = nombre;
   $('nombre-club').textContent = nombre;
+  $('club-nombre-grande').textContent = nombre;
   $('dialogo-club').close();
-  aviso('Nombre del club guardado');
+  aviso('Guardado');
 });
